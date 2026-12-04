@@ -1,0 +1,56 @@
+name: APK
+on:
+  push:
+    branches: [main]
+    paths: ['proyecto-*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Preparar proyecto
+        run: |
+          rm -rf build-src && mkdir build-src
+          for z in proyecto-*.zip; do unzip -qo "$z" -d build-src; done
+      - name: Clave de firma
+        run: |
+          if [ ! -f keystore/app.jks ]; then
+            mkdir -p keystore
+            keytool -genkeypair -keystore keystore/app.jks -storepass bodymind -keypass bodymind -alias app -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Body and Mindfulness"
+            git config user.name "github-actions"
+            git config user.email "actions@users.noreply.github.com"
+            git add keystore/app.jks
+            git commit -m "Clave de firma de la app"
+            git pull --rebase
+            git push
+          fi
+          mkdir -p build-src/keystore
+          cp keystore/app.jks build-src/keystore/app.jks
+      - name: Compilar
+        working-directory: build-src
+        run: gradle --no-daemon assembleRelease
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build-src/app/build/outputs/apk/release/app-release.apk BodyAndMindfulness.apk
+          zip -j BodyAndMindfulness-apk.zip BodyAndMindfulness.apk
+          gh release delete ultima -y --cleanup-tag || true
+          gh release create ultima BodyAndMindfulness.apk BodyAndMindfulness-apk.zip -t "Body and Mindfulness ${{ github.run_number }}" -n "APK para instalar en Android"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BodyAndMindfulness
+          path: BodyAndMindfulness.apk
