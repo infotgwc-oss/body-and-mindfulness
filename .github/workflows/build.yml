@@ -2,7 +2,7 @@ name: APK
 on:
   push:
     branches: [main]
-    paths: ['proyecto-*.zip']
+    paths: ['proyecto-*.zip', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -50,6 +50,17 @@ jobs:
           zip -j BodyAndMindfulness-apk.zip BodyAndMindfulness.apk
           gh release delete ultima -y --cleanup-tag || true
           gh release create ultima BodyAndMindfulness.apk BodyAndMindfulness-apk.zip -t "Body and Mindfulness ${{ github.run_number }}" -n "APK para instalar en Android"
+      - name: Copia en la rama apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/apk && cp BodyAndMindfulness.apk /tmp/apk/ && cd /tmp/apk
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add BodyAndMindfulness.apk
+          git commit -q -m "APK ${{ github.run_number }}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" apk
       - uses: actions/upload-artifact@v4
         with:
           name: BodyAndMindfulness
