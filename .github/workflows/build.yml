@@ -25,6 +25,8 @@ jobs:
         run: |
           rm -rf build-src && mkdir build-src
           for z in proyecto-*.zip; do unzip -qo "$z" -d build-src; done
+          # Las voces y las músicas no van dentro del APK: la app las descarga de la rama "audio"
+          rm -rf build-src/app/src/main/assets/www/relax build-src/app/src/main/assets/www/mus
       - name: Clave de firma
         run: |
           if [ ! -f keystore/app.jks ]; then
@@ -48,8 +50,10 @@ jobs:
         run: |
           cp build-src/app/build/outputs/apk/release/app-release.apk BodyAndMindfulness.apk
           zip -j BodyAndMindfulness-apk.zip BodyAndMindfulness.apk
-          gh release delete ultima -y --cleanup-tag || true
-          gh release create ultima BodyAndMindfulness.apk BodyAndMindfulness-apk.zip -t "Body and Mindfulness ${{ github.run_number }}" -n "APK para instalar en Android"
+          # Desde main se publica la versión de todos ("ultima"); desde otra rama, una de prueba que no la sustituye
+          if [ "${{ github.ref_name }}" = "main" ]; then TAG=ultima; PRE=""; NOTA="APK para instalar en Android"; else TAG=prueba; PRE="--prerelease"; NOTA="Versión de prueba (rama ${{ github.ref_name }}). No sustituye a la publicada."; fi
+          gh release delete "$TAG" -y --cleanup-tag || true
+          gh release create "$TAG" BodyAndMindfulness.apk BodyAndMindfulness-apk.zip --target "${{ github.sha }}" $PRE -t "Body and Mindfulness ${{ github.run_number }}" -n "$NOTA"
       - uses: actions/upload-artifact@v4
         with:
           name: BodyAndMindfulness
